@@ -1,5 +1,9 @@
 <div align="center">
 
+<img src="docs/figures/cubeocc-overview.png" alt="Concept illustration of CubeOCC, from an RGB optical display through camera capture and FPGA processing to recovered bits" width="1100">
+
+<sub>AI-generated concept illustration of the intended communication workflow.</sub>
+
 # CubeOCC
 
 **From optical colour grids to verified FPGA receiver logic**
