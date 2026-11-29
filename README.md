@@ -1,5 +1,13 @@
 # CubeOCC
 
+## My contributions
+
+This is Mohsen Safari's fork of [CubeOCC](https://github.com/ARSHMINGHM/CubeOCC), a project developed collaboratively with Armin. My contributions include camera simulation, grayscale/RGB capture tooling, receiver analysis, grouped SVM evaluation, feature correlation and software-to-RTL verification.
+
+Recent AI-assisted development includes RGB preprocessing and label review, an eight-class SVM receiver, integer inference and full-corpus RTL simulation. The calibrated software model achieved 99.32% symbol accuracy on 6,661 readable DATA cells using capture-group-separated evaluation across 31 reviewed groups. Physical FPGA/camera testing and evaluation on a new message and recording session remain planned.
+
+[Read the contribution details and supporting files](docs/MOHSEN_CONTRIBUTIONS.md) · [RGB results for all 60 capture groups](CubeOCC_Obsidian_Vault/18_06_RGB_CORPUS.md) · [Next experiments](CubeOCC_Obsidian_Vault/18_09_RGB_NEXT_STEPS.md)
+
 **CubeOCC** is an FPGA-based optical communication project that encodes and transmits digital data using RGB / ON-OFF cube frames.
 
 The project focuses on designing and simulating the complete communication protocol in HDL, including frame generation, synchronization, payload transmission, error correction, and frame detection.
