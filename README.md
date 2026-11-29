@@ -66,6 +66,10 @@ The reviewed RGB dataset uses an eight-bit sequence field, leaving up to **169 s
 
 The tests exercise arithmetic, pixel ordering, ready/valid stalls and resets. Full-corpus inputs use software-reviewed ROI and perspective correction. [Classifier verification](project_knowledge/rgb/RTL_CLASSIFIER_2026-11-27.md) · [Full-corpus evidence](project_knowledge/rgb/FULL_CORPUS_2026-11-28.md)
 
+![Recorded XSim scores compared with the integer reference, with zero score mismatches across all 60 capture groups](docs/figures/rgb_xsim_verification.png)
+
+*Recorded output from the simulated three-input RGB sampler/classifier. Every plotted score is decoded as a signed 33-bit value and compared with its reference vector. The per-group plot covers all 360 frames. These figures use the stored XSim run.*
+
 ### Colour recognition and message recovery
 
 The local corpus contains **360 RGB images from 60 capture groups**, covering distance, angle, focus, reflection and brightness conditions. Folder numbering reaches 062; RGB groups 046 and 048 are absent.
@@ -80,6 +84,16 @@ The local corpus contains **360 RGB images from 60 capture groups**, covering di
 The calibrated model achieved **99.32% accuracy on readable DATA cells**, with each test capture group excluded from training. Inner grouped validation selects the calibration method. Message recovery also includes visually ambiguous cells whose expected symbols come from the associated sender frame.
 
 Across the two calibrated evaluation scopes, **46 of 60 messages** were recovered exactly. The additional 29 groups retain transferred labels. All groups display the same short message; evaluation on new content and an independent recording session remains planned. [Results for every group](CubeOCC_Obsidian_Vault/18_06_RGB_CORPUS.md) · [Calibration and evaluation splits](CubeOCC_Obsidian_Vault/18_07_RGB_CALIBRATION.md)
+
+![Raw and calibrated SVM comparison showing symbol errors, message bit errors and exact messages](docs/figures/rgb_grouped_comparison.png)
+
+*The same 31-group evaluation compares the raw RGB SVM with the calibrated software model. Readable-cell errors fall from 166 to 45, while exact messages rise from 10 to 18. The message metrics also include visually ambiguous cells with sender-associated targets.*
+
+![Confusion matrices for eight RGB colours before and after calibration](docs/figures/rgb_confusion_comparison.png)
+
+*Eight-class confusion matrices on 6,661 readable DATA cells. Rows are reviewed colours, columns are predictions and annotations are cell counts. Blue intensity is normalised within each row. Remaining confusions include cyan and yellow being read as white.*
+
+The figures are generated directly from the saved evaluation JSON, XSim CSV and integer vectors. [Figure-generation script](docs/figures/generate_rgb_results.py) · [Machine-learning metrics](sim/rgb_calibration_20261128/evaluation/evaluation.json) · [Recorded RTL scores](sim/rgb_full_20261128/rtl_cells.csv)
 
 ## Quick start
 
