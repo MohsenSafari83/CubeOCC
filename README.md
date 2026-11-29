@@ -1,129 +1,172 @@
+<div align="center">
+
 # CubeOCC
 
-## My contributions
+**From optical colour grids to verified FPGA receiver logic**
 
-This is Mohsen Safari's fork of [CubeOCC](https://github.com/ARSHMINGHM/CubeOCC), a project developed collaboratively with Armin. My contributions include camera simulation, grayscale/RGB capture tooling, receiver analysis, grouped SVM evaluation, feature correlation and software-to-RTL verification.
+SystemVerilog · Python · Optical Camera Communication · Multiclass SVM
 
-Recent AI-assisted development includes RGB preprocessing and label review, an eight-class SVM receiver, integer inference and full-corpus RTL simulation. The calibrated software model achieved 99.32% symbol accuracy on 6,661 readable DATA cells using capture-group-separated evaluation across 31 reviewed groups. Physical FPGA/camera testing and evaluation on a new message and recording session remain planned.
+[Results](#rgb-results) · [Quick start](#quick-start) · [My contributions](#my-contributions) · [Documentation](#documentation)
 
-[Read the contribution details and supporting files](docs/MOHSEN_CONTRIBUTIONS.md) · [RGB results for all 60 capture groups](CubeOCC_Obsidian_Vault/18_06_RGB_CORPUS.md) · [Next experiments](CubeOCC_Obsidian_Vault/18_09_RGB_NEXT_STEPS.md)
+</div>
 
-**CubeOCC** is an FPGA-based optical communication project that encodes and transmits digital data using RGB / ON-OFF cube frames.
+CubeOCC encodes a digital message into illuminated grids and recovers it from camera images. It combines optical frame design, perspective correction, colour classification, error-correction experiments and FPGA verification.
 
-The project focuses on designing and simulating the complete communication protocol in HDL, including frame generation, synchronization, payload transmission, error correction, and frame detection.
+This is **Mohsen Safari's fork** of the project developed collaboratively with **Armin Mashhadi Ebrahim**. It includes the RGB receiver experiments and a documented account of my contributions. [Upstream repository](https://github.com/ARSHMINGHM/CubeOCC) · [Contribution details](docs/MOHSEN_CONTRIBUTIONS.md)
 
-## Overview
+<p align="center">
+<img src="sim/rgb_baseline_pilot_20261127/qa/grid_overlays_contact_sheet.png" alt="Captured optical frames after perspective correction, showing the 8 by 8 RGB grid" width="900">
+</p>
 
-CubeOCC represents data as a grid of illuminated cubes. Each cube can encode information using its state or color.
+## How it works
 
-The initial design uses an **8×8 frame**, giving a total of **64 cubes per frame**.
-
-Each frame contains:
-
-* **4 fixed markers** for orientation and frame detection
-* **1 clock marker** used to distinguish consecutive frames
-* **59 remaining cubes** for payload and error-correction data
-
-The clock marker is especially useful when two consecutive payload frames would otherwise appear identical.
-
-## Frame Structure
-
-```text
-8 × 8 Frame
-┌───────────────────────────────┐
-│ Fixed markers                │
-│                              │
-│        Payload / ECC         │
-│                              │
-│                    Clock     │
-└───────────────────────────────┘
+```mermaid
+flowchart LR
+    A["Message / file"] --> B["ECC and frame mapping"]
+    B --> C["Optical display"]
+    C --> D["Camera capture"]
+    D --> E["ROI and perspective correction"]
+    E --> F["8 × 8 cell sampling"]
+    F --> G["RGB classification"]
+    G --> H["Ordered bits and payload recovery"]
 ```
 
-The exact payload and error-correction layout may evolve as the protocol is developed.
+Python prepares a rectified **160 × 120 RGB image**. Each cell contributes 81 pixels from a central circular region. The original classifier uses the three channel sums, evaluates eight class scores and selects a three-bit colour symbol.
 
-## Transfer Sequence
+The **three-input integer classifier and sampler** run in SystemVerilog/XSim. The **15-feature calibrated classifier** runs in Python, combining RGB intensity, START-frame reference, per-frame scaling, channel ranks and colour proportions. Implementing those features in hardware is a planned next step.
 
-A transmission consists of three main stages:
+## Frame protocol
 
-```text
-START FRAME
-     ↓
-DATA FRAMES
-     ↓
-END FRAME
+An **8 × 8 grid** contains four corner markers, one toggling CLK cell and **59 data-bearing cells**. All eight RGB combinations are legal, including black and white.
+
+| Property | Grayscale | RGB |
+|---|---:|---:|
+| Bits per data cell | 1 | 3 |
+| Physical data capacity per frame | 59 bits | 177 bits |
+| Mapping | Off / on | `4R + 2G + B` |
+
+The reviewed RGB dataset uses an eight-bit sequence field, leaving up to **169 stream bits per DATA frame**. Useful payload depends on metadata and ECC settings. The default CLK is at row 0, column 1.
+
+| Frame | Pattern |
+|---|---|
+| **START** | All 64 cells white |
+| **DATA** | White corner markers, toggling CLK and data symbols |
+| **END** | Top-left, top-right and bottom-left white; every other cell off |
+
+[Confirmed requirements](CubeOCC_Obsidian_Vault/01_CONFIRMED_REQUIREMENTS.md) · [Sender mapping](CubeOCC_Obsidian_Vault/07_03_SENDER_FRAME_MAPPING.md)
+
+## RGB results
+
+### Hardware arithmetic verification
+
+| XSim experiment | Coverage | Result |
+|---|---|---|
+| Standalone classifier | 116,755 vectors and 934,040 scores | Exact match with the integer reference |
+| Pixels → sampler → classifier | 360 images, 6,912,000 pixels and 23,040 cells | All 184,320 scores and packed 192-bit words matched the integer reference |
+
+The tests exercise arithmetic, pixel ordering, ready/valid stalls and resets. Full-corpus inputs use software-reviewed ROI and perspective correction. [Classifier verification](project_knowledge/rgb/RTL_CLASSIFIER_2026-11-27.md) · [Full-corpus evidence](project_knowledge/rgb/FULL_CORPUS_2026-11-28.md)
+
+### Colour recognition and message recovery
+
+The local corpus contains **360 RGB images from 60 capture groups**, covering distance, angle, focus, reflection and brightness conditions. Folder numbering reaches 062; RGB groups 046 and 048 are absent.
+
+| Evaluation | Symbol errors | Exact 76-byte messages |
+|---|---:|---:|
+| Initial RGB model in XSim, all 60 groups | 411 / 14,160 DATA cells | 36 / 60 |
+| Retrained raw RGB model, 31-group evaluation | 166 / 6,661 readable DATA cells | 10 / 31 |
+| Calibrated RGB model, same 31-group evaluation | **45 / 6,661 readable DATA cells** | **18 / 31** |
+| Final calibrated model, 29 additional groups with transferred labels | 1 / 6,844 DATA cells | 28 / 29 |
+
+The calibrated model achieved **99.32% accuracy on readable DATA cells**, with each test capture group excluded from training. Inner grouped validation selects the calibration method. Message recovery also includes visually ambiguous cells whose expected symbols come from the associated sender frame.
+
+Across the two calibrated evaluation scopes, **46 of 60 messages** were recovered exactly. The additional 29 groups retain transferred labels. All groups display the same short message; evaluation on new content and an independent recording session remains planned. [Results for every group](CubeOCC_Obsidian_Vault/18_06_RGB_CORPUS.md) · [Calibration and evaluation splits](CubeOCC_Obsidian_Vault/18_07_RGB_CALIBRATION.md)
+
+## Quick start
+
+The recorded workflow uses **Python 3.11** and **Vivado/XSim 2019.1**. From PowerShell, clone the fork and install the Python dependencies.
+
+```powershell
+git clone https://github.com/MohsenSafari83/CubeOCC.git
+cd CubeOCC
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install numpy scipy scikit-learn pillow opencv-python pandas joblib
 ```
 
-### Start Frame
+Run commands from the repository root. Inspect tool options and run the RGB test suite.
 
-A dedicated bright/white frame acts as the transmission preamble.
+```powershell
+python dataset/run_tool.py preprocessing.prepare_rgb_pilot --help
+python dataset/run_tool.py rtl_validation.rgb_corpus_sim --help
+python -m unittest discover -s dataset -p 'test_*rgb*.py'
+```
 
-It tells the receiver that a new CubeOCC transfer is beginning.
+Reproduce the calibration evaluation into a **fresh output directory**.
 
-### Data Frames
+```powershell
+python dataset/run_tool.py rgb.evaluate_calibration --out sim/rgb_calibration_replay/evaluation
+```
 
-Data is divided into 8×8 frames containing:
+Outputs include `predictions.csv`, `per_capture.csv`, `evaluation.json` and the fitted model. The current RGB suite has 36 tests. Saved joblib models depend on library versions; this evaluation fits a model from the recorded input features. [Tool guide](dataset/README.md) · [Vivado replay instructions](project_knowledge/rgb/FULL_CORPUS_2026-11-28.md)
 
-* orientation markers
-* clock information
-* payload
-* error-correction information
-
-### End Frame
-
-A dedicated mostly-black frame indicates that the transmission has finished.
-
-The orientation markers remain visible while the clock and designated end marker are disabled, allowing the receiver to distinguish the end frame from ordinary data.
-
-## FPGA Simulation
-
-The first version of CubeOCC is intended to be implemented and verified entirely through an FPGA testbench.
-
-The simulation will cover:
-
-* frame generation
-* start-frame detection
-* end-frame detection
-* clock handling
-* payload encoding
-* payload decoding
-* error detection/correction
-* complete transmission sequences
-
-A simulated button press will be used to start a transmission, making the design easier to adapt to physical FPGA hardware later.
-
-## Project Goals
-
-The main goals of CubeOCC are to:
-
-* Design a reliable optical frame protocol
-* Implement the protocol in HDL
-* Create an FPGA transmitter and receiver
-* Detect frame orientation automatically
-* Synchronize consecutive frames
-* Add error correction
-* Verify the entire system through simulation
-* Keep the design suitable for a future physical RGB/LED implementation
-
-## Repository Structure
+## Repository map
 
 ```text
 CubeOCC/
-├── rtl/        # HDL modules
-├── tb/         # Testbenches
-├── sim/        # Simulation files and outputs
-├── docs/       # Protocol documentation
-└── README.md
+├── camera_sim/                 Camera register and pixel-stream models
+├── sender/                     Bitstreams, ECC and frame mapping
+├── captures_rgb/               Original RGB captures
+├── captures_grayscale/         Original grayscale captures
+├── dataset/
+│   ├── preprocessing/         Frame extraction, ROI and perspective correction
+│   ├── labeling/              Annotation and visual review
+│   ├── rgb/                   Dataset assembly, training and evaluation
+│   ├── rtl_validation/        Integer export and simulation verification
+│   ├── experiments/           Feature analysis and earlier experiments
+│   ├── tests/                 Automated regressions
+│   └── legacy/                Compatibility entry points
+├── rtl/                       SystemVerilog receiver modules
+├── tb/                        RTL testbenches
+├── sim/                       Inputs, models and recorded results
+├── CubeOCC_Obsidian_Vault/     Requirements, design notes and roadmap
+└── project_knowledge/         Review records and validation evidence
 ```
 
-The directory structure may change as development progresses.
+## My contributions
 
-## Status
+My work in the collaborative project spans camera simulation, capture datasets and receiver validation.
 
-🚧 **CubeOCC is currently under development.**
+- **Camera models and interfaces** — behavioural DVP/MIPI-style models, testbench pixel streams and I2C/DVP integration.
+- **Datasets and inspection** — RGB/grayscale extraction, preprocessing comparisons and visual review of receiver outputs.
+- **Model evaluation** — grouped SVM validation, feature correlation/PCA experiments and cell-level error analysis.
+- **Hardware verification** — integer classifier export, software references and RTL output comparisons.
+- **Recent AI-assisted development** — RGB label review, calibrated classification, full-corpus simulation and dataset-tool organisation.
 
-The initial phase focuses on defining the frame protocol and implementing the transmitter, receiver, and verification environment.
+The audit links recorded commits and affected files, including subsequent collaborative edits. [Detailed contributions](docs/MOHSEN_CONTRIBUTIONS.md) · [Historical commit audit](project_knowledge/contributions/REPORT_FA.md)
 
-## Team
+## Next milestones
 
-CubeOCC is being developed as a **two-person FPGA project**.
+The active work is the **V1.5 RGB receiver**, alongside **V2 SVM calibration**.
+
+- Compare feature subsets to reduce hardware cost while measuring exact message recovery.
+- Capture paired exposures for the saturated Dark_Screen100 condition.
+- Freeze the selected model and evaluate a new message in a fresh session.
+- Implement selected features and classification in integer arithmetic and RTL.
+- Integrate RGB warp, guard, CLK and UART, measure timing and validate with physical hardware.
+
+Physical camera/FPGA validation remains open. Current review findings include timing and continuous-camera-stream issues in the connected receiver paths. [Next-step criteria](CubeOCC_Obsidian_Vault/18_09_RGB_NEXT_STEPS.md) · [Code review](project_knowledge/reviews/GENERAL_CODE_REVIEW.md)
+
+## Documentation
+
+| Start here | Contents |
+|---|---|
+| [Project notebook](CubeOCC_Obsidian_Vault/18_NOVEMBER_REVIEW.md) | History, RGB development and results |
+| [Obsidian vault](CubeOCC_Obsidian_Vault/00_HOME.md) | Protocol, requirements and roadmap |
+| [Dataset guide](dataset/README.md) | Tool locations, inputs, outputs and commands |
+| [Project knowledge](project_knowledge/00_START_HERE.md) | Architecture, findings and evidence |
+| [Saved-output audit](project_knowledge/reviews/SAVED_OUTPUT_IMPACT_2026-11-24.md) | Verified effects on stored results |
+
+## License and credits
+
+Developed collaboratively by **Armin Mashhadi Ebrahim** and **Mohsen Safari**. This fork retains the upstream project's **MIT license** and copyright notice. [License](LICENSE) · [Upstream](https://github.com/ARSHMINGHM/CubeOCC)
 
